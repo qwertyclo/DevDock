@@ -1,5 +1,15 @@
 
 import { useMemo, useState } from 'react'
+import {
+  convertTextCase,
+  convertUrl,
+  decodeBase64,
+  encodeBase64,
+  formatJson,
+  generatePassword,
+  parseFavoriteIds,
+} from './lib/tool-utils'
+import type { TextCaseMode } from './lib/tool-utils'
 import './App.css'
 
 type Tool = {
@@ -10,23 +20,25 @@ type Tool = {
   icon: string
 }
 
-const tools: Tool[] = [
+const tools = [
   { id: 'json', name: 'JSON Formatter', description: 'Format, minify and validate JSON', category: 'Formatters', icon: '{ }' },
   { id: 'base64', name: 'Base64 Converter', description: 'Encode and decode Base64 text', category: 'Encoders', icon: '64' },
   { id: 'password', name: 'Password Generator', description: 'Generate secure random passwords', category: 'Generators', icon: '✳' },
   { id: 'url', name: 'URL Encoder', description: 'Encode and decode URL components', category: 'Encoders', icon: '↗' },
   { id: 'text', name: 'Text Case Converter', description: 'Change text capitalization', category: 'Formatters', icon: 'Aa' },
-]
+] as const satisfies readonly Tool[]
 
+type ToolId = (typeof tools)[number]['id']
+type Mode = 'format' | 'minify' | 'encode' | 'decode' | TextCaseMode
 const categories = ['All tools', 'Favorites', 'Formatters', 'Encoders', 'Generators']
 
 function App() {
   const [search, setSearch] = useState('')
-  const [activeTool, setActiveTool] = useState('json')
+  const [activeTool, setActiveTool] = useState<ToolId>('json')
   const [activeCategory, setActiveCategory] = useState('All tools')
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('devdock-favorites') || '[]')
+      return parseFavoriteIds(localStorage.getItem('devdock-favorites'), tools.map((tool) => tool.id))
     } catch {
       return []
     }
@@ -38,7 +50,7 @@ function App() {
   const [success, setSuccess] = useState('')
   const [passwordLength, setPasswordLength] = useState(16)
   const [includeSymbols, setIncludeSymbols] = useState(true)
-  const [mode, setMode] = useState('format')
+  const [mode, setMode] = useState<Mode>('format')
   const [copied, setCopied] = useState(false)
 
   const selectedTool = tools.find((tool) => tool.id === activeTool)!
@@ -65,15 +77,20 @@ function App() {
       : [...favorites, id]
 
     setFavorites(updated)
-    localStorage.setItem('devdock-favorites', JSON.stringify(updated))
+    try {
+      localStorage.setItem('devdock-favorites', JSON.stringify(updated))
+    } catch {
+      // Keep this session usable when browser storage is unavailable.
+    }
   }
 
-  function selectTool(id: string) {
+  function selectTool(id: ToolId) {
     setActiveTool(id)
     setOutput('')
     setError('')
     setSuccess('')
-    setMode(id === 'json' ? 'format' : 'encode')
+    setCopied(false)
+    setMode(id === 'json' ? 'format' : id === 'text' ? 'uppercase' : 'encode')
   }
 
   function processTool() {
@@ -85,83 +102,40 @@ function App() {
     try {
       switch (activeTool) {
         case 'json': {
-          const parsed = JSON.parse(input)
-
-          if (mode === 'minify') {
-            setOutput(JSON.stringify(parsed))
-            setSuccess('JSON successfully minified.')
-          } else {
-            setOutput(JSON.stringify(parsed, null, 2))
-            setSuccess('Valid JSON. Formatting successful.')
-          }
+          setOutput(formatJson(input, mode === 'minify'))
+          setSuccess(mode === 'minify' ? 'JSON successfully minified.' : 'Valid JSON. Formatting successful.')
           break
         }
-
         case 'base64': {
-          if (mode === 'decode') {
-            const binary = atob(input.trim())
-            const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
-            setOutput(new TextDecoder().decode(bytes))
-          } else {
-            const bytes = new TextEncoder().encode(input)
-            let binary = ''
-            bytes.forEach((byte) => binary += String.fromCharCode(byte))
-            setOutput(btoa(binary))
-          }
+          setOutput(mode === 'decode' ? decodeBase64(input) : encodeBase64(input))
           setSuccess('Conversion completed.')
           break
         }
-
         case 'password': {
-          const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-          const symbols = '!@#$%^&*()-_=+[]{}'
-          const chars = includeSymbols ? letters + symbols : letters
-          const random = new Uint32Array(passwordLength)
-          crypto.getRandomValues(random)
-
-          const password = Array.from(random)
-            .map((number) => chars[number % chars.length])
-            .join('')
-
-          setOutput(password)
+          setOutput(generatePassword(passwordLength, includeSymbols))
           setSuccess('Password generated.')
           break
         }
-
         case 'url': {
-          setOutput(
-            mode === 'decode'
-              ? decodeURIComponent(input)
-              : encodeURIComponent(input),
-          )
+          setOutput(convertUrl(input, mode === 'decode'))
           setSuccess('URL conversion completed.')
           break
         }
-
         case 'text': {
-          let result = input
-
-          if (mode === 'uppercase') result = input.toUpperCase()
-          if (mode === 'lowercase') result = input.toLowerCase()
-          if (mode === 'title') {
-            result = input.replace(/\b\w/g, (letter) => letter.toUpperCase())
-          }
-          if (mode === 'sentence') {
-            result = input.toLowerCase().replace(/(^\s*\w|[.!?]\s*\w)/g, (letter) => letter.toUpperCase())
-          }
-
-          setOutput(result)
+          setOutput(convertTextCase(input, mode as TextCaseMode))
           setSuccess('Text converted.')
           break
         }
       }
     } catch (err) {
       if (activeTool === 'json') {
-        setError(err instanceof Error ? `Invalid JSON: ${err.message}` : 'Invalid JSON.')
+        setError(err instanceof Error ? 'Invalid JSON: ' + err.message : 'Invalid JSON.')
       } else if (activeTool === 'base64') {
-        setError('Invalid Base64 input. Check the text and try again.')
+        setError('Invalid Base64 or UTF-8 input. Check the text and try again.')
       } else if (activeTool === 'url') {
         setError('Invalid URL encoding. Check your input.')
+      } else if (activeTool === 'password') {
+        setError('Could not generate a password in this browser. Try a secure browser context.')
       } else {
         setError('Something went wrong. Please try again.')
       }
@@ -228,8 +202,8 @@ function App() {
             <div className="github-icon">⌘</div>
             <strong>Open source</strong>
             <p>Built for developers, by developers.</p>
-            <a href="https://github.com" target="_blank" rel="noreferrer">
-              Visit GitHub ↗
+            <a href="https://github.com/qwertyclo/DevDock" target="_blank" rel="noreferrer">
+              View project on GitHub ↗
             </a>
           </div>
 
@@ -256,6 +230,19 @@ function App() {
           </div>
         </header>
 
+        <nav className="mobile-categories" aria-label="Tool categories">
+          {categories.map((category) => (
+            <button
+              key={category}
+              type="button"
+              className={activeCategory === category ? 'active' : ''}
+              aria-pressed={activeCategory === category}
+              onClick={() => setActiveCategory(category)}
+            >
+              {category}
+            </button>
+          ))}
+        </nav>
         <div className="content">
           <section className="hero">
             <div className="eyebrow">
@@ -273,6 +260,7 @@ function App() {
             <div className="search-box">
               <span className="search-icon">⌕</span>
               <input
+                aria-label="Search developer tools"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search developer tools..."
@@ -298,13 +286,15 @@ function App() {
                 >
                   <button
                     className="favorite-button"
-                    title="Toggle favorite"
+                    type="button"
+                    aria-label={(favorites.includes(tool.id) ? 'Remove ' : 'Add ') + tool.name + (favorites.includes(tool.id) ? ' from favorites' : ' to favorites')}
+                    aria-pressed={favorites.includes(tool.id)}
                     onClick={() => toggleFavorite(tool.id)}
                   >
                     {favorites.includes(tool.id) ? '★' : '☆'}
                   </button>
 
-                  <button className="tool-card-main" onClick={() => selectTool(tool.id)}>
+                  <button type="button" className="tool-card-main" onClick={() => selectTool(tool.id)}>
                     <div className="tool-icon">{tool.icon}</div>
                     <h3>{tool.name}</h3>
                     <p>{tool.description}</p>
@@ -332,7 +322,7 @@ function App() {
             </div>
 
             {activeTool === 'json' && (
-              <div className="mode-buttons">
+              <div className="mode-buttons" role="group" aria-label="Tool mode">
                 <button className={mode === 'format' ? 'mode-active' : ''} onClick={() => setMode('format')}>
                   Format
                 </button>
@@ -343,7 +333,7 @@ function App() {
             )}
 
             {(activeTool === 'base64' || activeTool === 'url') && (
-              <div className="mode-buttons">
+              <div className="mode-buttons" role="group" aria-label="Tool mode">
                 <button className={mode === 'encode' ? 'mode-active' : ''} onClick={() => setMode('encode')}>
                   Encode
                 </button>
@@ -354,7 +344,7 @@ function App() {
             )}
 
             {activeTool === 'text' && (
-              <div className="mode-buttons">
+              <div className="mode-buttons" role="group" aria-label="Tool mode">
                 {[
                   ['uppercase', 'UPPERCASE'],
                   ['lowercase', 'lowercase'],
@@ -364,7 +354,7 @@ function App() {
                   <button
                     key={value}
                     className={mode === value ? 'mode-active' : ''}
-                    onClick={() => setMode(value)}
+                    onClick={() => setMode(value as TextCaseMode)}
                   >
                     {label}
                   </button>

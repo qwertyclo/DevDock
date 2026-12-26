@@ -747,3 +747,50 @@ footer {
   }
 }
 
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid #a58bff;
+  outline-offset: 3px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.panel-header label {
+  cursor: text;
+}
+
+.mobile-categories {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .mobile-categories {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 10px 4%;
+    border-bottom: 1px solid #20232d;
+    scrollbar-width: thin;
+  }
+
+  .mobile-categories button {
+    flex: 0 0 auto;
+    padding: 8px 11px;
+    border: 1px solid #303544;
+    border-radius: 6px;
+    background: #11141d;
+    color: #a6acbb;
+    font-size: 11px;
+  }
+
+  .mobile-categories button.active {
+    color: #c4b4ff;
+    background: #29213e;
+    border-color: #8069cf;
+  }
+}
