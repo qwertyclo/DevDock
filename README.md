@@ -20,7 +20,7 @@ DevDock is a free, open-source collection of practical developer tools. It runs 
 
 ## Privacy and security
 
-Tool input is processed in the browser and is not sent to a DevDock server. Favorites are stored in this browser's local storage.
+Tool input is processed in the browser and is not sent to a DevDock server. Favorites are stored in this browser's local storage. The app uses system fonts and does not request remote font files.
 
 The JWT Decoder does not verify signatures or establish that a token is authentic. The SHA-2 tools are general-purpose digests, not password hashing. The password generator has not been independently security audited.
 
@@ -32,14 +32,16 @@ Install dependencies with **npm ci**, then start the development server with **n
 
 ## Check the project
 
-Run **npm test**, **npm run build**, and **npm run lint**. Tests use Node's built-in test runner; no additional test dependency is required.
+Run **npm run check** to execute lint, all tests, and the production build in one command. Individual scripts remain available for separate checks. Tests use Node's built-in test runner; no additional test dependency is required.
 
 GitHub Actions runs lint, tests, and the production build before deploying GitHub Pages.
 
 ## Project structure
 
 - src/lib/tool-utils.ts — browser-side tool logic
-- src/App.tsx — dashboard and tool workspace
+- src/lib/tool-catalog.ts — typed tool registry and modes
+- src/components/ — sidebar, tool catalog, cards, and workspace UI
+- src/App.tsx — dashboard state and tool actions
 - src/App.css — dashboard styles
 - src/index.css — global styles
 - tests/tool-utils.test.mjs — utility behavior tests

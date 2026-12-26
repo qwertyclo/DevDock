@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { categories, defaultModes, tools } from '../src/lib/tool-catalog.ts'
 import {
   convertTextCase,
   convertUrl,
@@ -51,7 +52,20 @@ test('passwords follow the requested length and character set', () => {
   assert.match(password, /^[a-zA-Z0-9]+$/)
   const withSymbols = generatePassword(64, true)
   assert.equal(withSymbols.length, 64)
-  assert.match(withSymbols, /^[a-zA-Z0-9!@#$%^&*()\-_=+\[\]{}]+$/)
+  assert.ok(Array.from(withSymbols).every((character) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{}'.includes(character)))
+})
+
+test('included special characters are guaranteed in generated passwords', () => {
+  const values = [...Array(8).fill(0), 62, ...Array(7).fill(0)]
+  const cryptoSource = {
+    getRandomValues(buffer) {
+      buffer[0] = values.shift() ?? 0
+      return buffer
+    },
+  }
+
+  assert.equal(generatePassword(8, true, cryptoSource), '!aaaaaaa')
+  assert.equal(values.length, 0)
 })
 
 test('password generation rejects invalid lengths', () => {
@@ -105,12 +119,18 @@ test('converts seconds, milliseconds, and ISO dates', () => {
   assert.equal(convertTimestamp('1700000000789', 'milliseconds-to-date'), '2023-11-14T22:13:20.789Z')
   assert.equal(convertTimestamp('2023-11-14T22:13:20.789Z', 'date-to-seconds'), '1700000000')
   assert.equal(convertTimestamp('2023-11-14T22:13:20.789Z', 'date-to-milliseconds'), '1700000000789')
+  assert.equal(convertTimestamp('2024-01-31', 'date-to-milliseconds'), '1706659200000')
 })
 
 test('timestamp conversion rejects empty and invalid values', () => {
   assert.throws(() => convertTimestamp(' ', 'seconds-to-date'), /Enter a timestamp/)
   assert.throws(() => convertTimestamp('not a date', 'milliseconds-to-date'), /valid numeric timestamp/)
   assert.throws(() => convertTimestamp('not a date', 'date-to-seconds'), /valid ISO 8601/)
+  assert.throws(() => convertTimestamp('January 1, 2024', 'date-to-seconds'), /ISO 8601/)
+  assert.throws(() => convertTimestamp('2024-02-31', 'date-to-seconds'), /valid ISO 8601 date/)
+  assert.throws(() => convertTimestamp('2024-01-31T12:00:00', 'date-to-seconds'), /explicit timezone/)
+  assert.throws(() => convertTimestamp('2024-01-31T12:00:00+25:00', 'date-to-seconds'), /timezone offset/)
+  assert.throws(() => convertTimestamp('1e3', 'seconds-to-date'), /numeric timestamp/)
 })
 
 function base64UrlJson(value) {
@@ -129,4 +149,14 @@ test('JWT decoding rejects malformed compact tokens and non-object payloads', ()
   assert.throws(() => decodeJwt('a.b.c'), /invalid Base64URL/)
   const scalarPayload = [base64UrlJson({ alg: 'none' }), base64UrlJson('value'), ''].join('.')
   assert.throws(() => decodeJwt(scalarPayload), /JSON objects/)
+})
+
+test('tool registry has unique, categorized tools with a default mode', () => {
+  const ids = tools.map((tool) => tool.id)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(tools.length, 9)
+  for (const tool of tools) {
+    assert.ok(categories.includes(tool.category), tool.name + ' has a listed category')
+    assert.ok(Object.hasOwn(defaultModes, tool.id), tool.name + ' has a default mode')
+  }
 })

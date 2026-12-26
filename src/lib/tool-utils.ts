@@ -64,10 +64,16 @@ export function generatePassword(
   }
 
   const alphabet = includeSymbols ? lettersAndDigits + symbols : lettersAndDigits
-  let password = ''
-  for (let index = 0; index < length; index += 1) {
-    password += alphabet[randomIndex(alphabet.length, cryptoSource)]
-  }
+  let password: string
+
+  do {
+    let candidate = ''
+    for (let index = 0; index < length; index += 1) {
+      candidate += alphabet[randomIndex(alphabet.length, cryptoSource)]
+    }
+    password = candidate
+  } while (includeSymbols && !Array.from(password).some((character) => symbols.includes(character)))
+
   return password
 }
 
@@ -132,18 +138,46 @@ export function convertTimestamp(input: string, mode: TimestampMode): string {
   if (!value) throw new Error('Enter a timestamp or ISO 8601 date.')
 
   if (mode === 'seconds-to-date' || mode === 'milliseconds-to-date') {
-    const numericValue = Number(value)
-    if (!Number.isFinite(numericValue)) throw new Error('Enter a valid numeric timestamp.')
+    if (!/^-?\d+(?:\.\d+)?$/.test(value)) {
+      throw new Error('Enter a valid numeric timestamp.')
+    }
 
+    const numericValue = Number(value)
     const milliseconds = mode === 'seconds-to-date' ? numericValue * 1000 : numericValue
     return new Date(milliseconds).toISOString()
+  }
+
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2}))?$/i.exec(value)
+  if (!isoDate) throw new Error('Enter a valid ISO 8601 date or a datetime with an explicit timezone.')
+
+  const year = Number(isoDate[1])
+  const month = Number(isoDate[2])
+  const day = Number(isoDate[3])
+  const monthEnd = new Date(0)
+  monthEnd.setUTCFullYear(year, month, 0)
+  if (month < 1 || month > 12 || day < 1 || day > monthEnd.getUTCDate()) {
+    throw new Error('Enter a valid ISO 8601 date.')
+  }
+
+  const hour = isoDate[4] === undefined ? undefined : Number(isoDate[4])
+  const minute = Number(isoDate[5] ?? '0')
+  const second = Number(isoDate[6] ?? '0')
+  if (hour !== undefined && (hour > 23 || minute > 59 || second > 59)) {
+    throw new Error('Enter a valid ISO 8601 time.')
+  }
+
+  const timezone = isoDate[8]
+  if (timezone && timezone.toUpperCase() !== 'Z') {
+    const offset = timezone.slice(1).split(':')
+    if (Number(offset[0]) > 23 || Number(offset[1]) > 59) {
+      throw new Error('Enter a valid ISO 8601 timezone offset.')
+    }
   }
 
   const milliseconds = Date.parse(value)
   if (!Number.isFinite(milliseconds)) throw new Error('Enter a valid ISO 8601 date.')
   return mode === 'date-to-seconds' ? String(Math.floor(milliseconds / 1000)) : String(milliseconds)
 }
-
 export type DecodedJwt = {
   header: Record<string, unknown>
   payload: Record<string, unknown>

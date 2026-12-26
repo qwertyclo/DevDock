@@ -4,9 +4,7 @@ Describe the user-facing improvement.
 
 ## Checks
 
-- [ ] npm test
-- [ ] npm run build
-- [ ] npm run lint
+- [ ] npm run check (lint, tests, and production build)
 
 ## Review notes
 
