@@ -84,3 +84,95 @@ export function parseFavoriteIds(storedValue: string | null, validIds: readonly 
     return []
   }
 }
+
+export type HashAlgorithm = 'SHA-256' | 'SHA-384' | 'SHA-512'
+
+export async function generateHash(
+  input: string,
+  algorithm: HashAlgorithm,
+  cryptoSource: Pick<Crypto, 'subtle'> = globalThis.crypto,
+): Promise<string> {
+  const digest = await cryptoSource.subtle.digest(algorithm, new TextEncoder().encode(input))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function generateUuid(cryptoSource: Pick<Crypto, 'getRandomValues'>): string {
+  const bytes = cryptoSource.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join('-')
+}
+
+export function generateUuids(
+  count = 1,
+  cryptoSource: Pick<Crypto, 'getRandomValues'> = globalThis.crypto,
+): string[] {
+  if (!Number.isInteger(count) || count < 1 || count > 100) {
+    throw new RangeError('UUID count must be an integer between 1 and 100.')
+  }
+
+  return Array.from({ length: count }, () => generateUuid(cryptoSource))
+}
+
+export type TimestampMode =
+  | 'seconds-to-date'
+  | 'milliseconds-to-date'
+  | 'date-to-seconds'
+  | 'date-to-milliseconds'
+
+export function convertTimestamp(input: string, mode: TimestampMode): string {
+  const value = input.trim()
+  if (!value) throw new Error('Enter a timestamp or ISO 8601 date.')
+
+  if (mode === 'seconds-to-date' || mode === 'milliseconds-to-date') {
+    const numericValue = Number(value)
+    if (!Number.isFinite(numericValue)) throw new Error('Enter a valid numeric timestamp.')
+
+    const milliseconds = mode === 'seconds-to-date' ? numericValue * 1000 : numericValue
+    return new Date(milliseconds).toISOString()
+  }
+
+  const milliseconds = Date.parse(value)
+  if (!Number.isFinite(milliseconds)) throw new Error('Enter a valid ISO 8601 date.')
+  return mode === 'date-to-seconds' ? String(Math.floor(milliseconds / 1000)) : String(milliseconds)
+}
+
+export type DecodedJwt = {
+  header: Record<string, unknown>
+  payload: Record<string, unknown>
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, unknown> {
+  if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) {
+    throw new Error('JWT header and payload must use Base64URL encoding.')
+  }
+  if (segment.length % 4 === 1) throw new Error('JWT contains an invalid Base64URL segment.')
+
+  const base64 = segment.replace(/-/g, '+').replace(/_/g, '/')
+  const padding = '='.repeat((4 - (base64.length % 4)) % 4)
+  const parsed: unknown = JSON.parse(decodeBase64(base64 + padding))
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('JWT header and payload must be JSON objects.')
+  }
+  return parsed as Record<string, unknown>
+}
+
+export function decodeJwt(token: string): DecodedJwt {
+  const segments = token.trim().split('.')
+  if (segments.length !== 3) {
+    throw new Error('A compact JWT must contain three dot-separated segments.')
+  }
+
+  return {
+    header: decodeBase64UrlJson(segments[0]!),
+    payload: decodeBase64UrlJson(segments[1]!),
+  }
+}

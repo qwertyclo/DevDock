@@ -3,9 +3,13 @@ import test from 'node:test'
 import {
   convertTextCase,
   convertUrl,
+  convertTimestamp,
   decodeBase64,
+  decodeJwt,
   encodeBase64,
   formatJson,
+  generateHash,
+  generateUuids,
   generatePassword,
   parseFavoriteIds,
 } from '../src/lib/tool-utils.ts'
@@ -73,4 +77,56 @@ test('favorite storage ignores malformed, unknown, and duplicate values', () => 
   assert.deepEqual(parseFavoriteIds('{"json":true}', ['json']), [])
   assert.deepEqual(parseFavoriteIds('not json', ['json']), [])
   assert.deepEqual(parseFavoriteIds(null, ['json']), [])
+})
+
+test('generates valid unique UUID v4 values', () => {
+  const values = generateUuids(20)
+  assert.equal(values.length, 20)
+  assert.equal(new Set(values).size, values.length)
+  assert.ok(values.every((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)))
+})
+
+test('UUID generation enforces its count bounds', () => {
+  assert.throws(() => generateUuids(0), RangeError)
+  assert.throws(() => generateUuids(101), RangeError)
+  assert.throws(() => generateUuids(1.5), RangeError)
+})
+
+test('computes SHA-2 hashes in lowercase hexadecimal', async () => {
+  assert.equal(
+    await generateHash('hello', 'SHA-256'),
+    '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+  )
+  assert.equal((await generateHash('DevDock', 'SHA-512')).length, 128)
+})
+
+test('converts seconds, milliseconds, and ISO dates', () => {
+  assert.equal(convertTimestamp('1700000000', 'seconds-to-date'), '2023-11-14T22:13:20.000Z')
+  assert.equal(convertTimestamp('1700000000789', 'milliseconds-to-date'), '2023-11-14T22:13:20.789Z')
+  assert.equal(convertTimestamp('2023-11-14T22:13:20.789Z', 'date-to-seconds'), '1700000000')
+  assert.equal(convertTimestamp('2023-11-14T22:13:20.789Z', 'date-to-milliseconds'), '1700000000789')
+})
+
+test('timestamp conversion rejects empty and invalid values', () => {
+  assert.throws(() => convertTimestamp(' ', 'seconds-to-date'), /Enter a timestamp/)
+  assert.throws(() => convertTimestamp('not a date', 'milliseconds-to-date'), /valid numeric timestamp/)
+  assert.throws(() => convertTimestamp('not a date', 'date-to-seconds'), /valid ISO 8601/)
+})
+
+function base64UrlJson(value) {
+  return encodeBase64(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+test('decodes JWT header and payload without depending on the signature', () => {
+  const header = { alg: 'HS256', typ: 'JWT' }
+  const payload = { sub: 'user-123', name: 'DevDock', admin: false }
+  const token = [base64UrlJson(header), base64UrlJson(payload), 'not-verified'].join('.')
+  assert.deepEqual(decodeJwt(token), { header, payload })
+})
+
+test('JWT decoding rejects malformed compact tokens and non-object payloads', () => {
+  assert.throws(() => decodeJwt('only.two'), /three dot-separated/)
+  assert.throws(() => decodeJwt('a.b.c'), /invalid Base64URL/)
+  const scalarPayload = [base64UrlJson({ alg: 'none' }), base64UrlJson('value'), ''].join('.')
+  assert.throws(() => decodeJwt(scalarPayload), /JSON objects/)
 })

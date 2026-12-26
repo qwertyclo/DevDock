@@ -794,3 +794,32 @@ button:disabled {
     border-color: #8069cf;
   }
 }
+
+.uuid-settings input[type="number"] {
+  width: 90px;
+  padding: 8px 10px;
+  color: #e9eaf2;
+  background: #11141d;
+  border: 1px solid #303544;
+  border-radius: 6px;
+}
+
+.uuid-settings span {
+  color: #858b9b;
+  font-size: 11px;
+}
+
+.security-note {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #725b32;
+  border-radius: 8px;
+  color: #f1d59e;
+  background: #241d12;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.timestamp-modes button {
+  flex: 1 1 145px;
+}

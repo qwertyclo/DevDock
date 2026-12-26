@@ -1,9 +1,8 @@
 # DevDock
 
-DevDock is a free, open-source collection of small developer tools. It runs as a static web app and processes tool input in your browser.
+DevDock is a free, open-source collection of practical developer tools. It runs as a static web app and processes tool input in your browser.
 
 **Live app:** [qwertyclo.github.io/DevDock](https://qwertyclo.github.io/DevDock/)
-
 
 **Source:** [github.com/qwertyclo/DevDock](https://github.com/qwertyclo/DevDock)
 
@@ -11,11 +10,19 @@ DevDock is a free, open-source collection of small developer tools. It runs as a
 
 - **JSON Formatter** — validate JSON and format or minify it.
 - **Base64 Converter** — encode and decode UTF-8 text.
-- **Password Generator** — generate 8–64 character passwords with browser Web Crypto and rejection sampling.
+- **Password Generator** — generate 8–64 character passwords with browser Web Crypto and unbiased character selection.
 - **URL Encoder** — encode and decode URL components.
 - **Text Case Converter** — convert text to uppercase, lowercase, title case, or sentence case.
+- **UUID Generator** — create UUID version 4 identifiers, with a batch size from 1 to 100.
+- **Timestamp Converter** — convert Unix seconds, Unix milliseconds, and ISO 8601 dates.
+- **Hash Generator** — compute SHA-256, SHA-384, and SHA-512 digests with Web Crypto.
+- **JWT Decoder** — inspect a compact token's header and payload locally.
 
-Your favorites are stored in this browser. Tool input is handled locally by the app and is not sent to a DevDock server. The password generator has not been independently security audited.
+## Privacy and security
+
+Tool input is processed in the browser and is not sent to a DevDock server. Favorites are stored in this browser's local storage.
+
+The JWT Decoder does not verify signatures or establish that a token is authentic. The SHA-2 tools are general-purpose digests, not password hashing. The password generator has not been independently security audited.
 
 ## Run locally
 
@@ -27,18 +34,21 @@ Install dependencies with **npm ci**, then start the development server with **n
 
 Run **npm test**, **npm run build**, and **npm run lint**. Tests use Node's built-in test runner; no additional test dependency is required.
 
+GitHub Actions runs lint, tests, and the production build before deploying GitHub Pages.
+
 ## Project structure
 
-- src/lib/tool-utils.ts — shared tool logic
+- src/lib/tool-utils.ts — browser-side tool logic
 - src/App.tsx — dashboard and tool workspace
 - src/App.css — dashboard styles
 - src/index.css — global styles
 - tests/tool-utils.test.mjs — utility behavior tests
-- .github/workflows/deploy.yml — test, build, and publish GitHub Pages
+- .github/workflows/deploy.yml — checks and GitHub Pages deployment
+- CONTRIBUTING.md — contribution workflow
 
 ## Contributing
 
-Bug reports and focused pull requests are welcome. Please include steps to reproduce bugs and run the checks above before opening a pull request.
+Bug reports and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change.
 
 ## License
 
